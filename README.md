@@ -51,15 +51,30 @@ bash run_validation.sh all "$RESULT_ROOT/graph" \
   --inputs random --npu-mode graph --replays 3
 ```
 
+跑全量 **1,872 例**时，使用 `--scope full --accuracy-case-set all`。下面的命令复现 5 号卡验收配置，使用模板页输入、`PA_BNBD`、BF16 scale 和默认的 kernel CPU golden，每例执行 3 次 ACLGraph 回放。
+
+```bash
+cd "$TEST_ROOT"
+export RESULT_ROOT="${RESULT_ROOT:-$TEST_ROOT/results/repro}"
+
+C4A16_DEVICE=5 SAVE_NPU=0 \
+bash run_validation.sh all "$RESULT_ROOT/cpu-golden-full-card5" \
+  --scope full --accuracy-case-set all \
+  --inputs bank --npu-mode graph --replays 3 \
+  --reference-threads 1
+```
+
+真机验收将全量用例分成 48 个分片。每个分片使用独立的结果目录，设置 `--shard-count 48` 和相应的 `--shard-index`（0 到 47）。先用 `reference` 生成 CPU golden，再在同一分片目录用 `all --resume` 复用参考缓存并执行 NPU 对比。
+
 `run_validation.sh all` 依次生成输入、计算参考值、跑 NPU 并比较。可用 `reference` 和 `accuracy` 分阶段执行，两阶段共用结果目录和用例、输入、布局及 dtype 参数。`--resume` 复用已有缓存和通过记录。大批量测试可设 `SAVE_NPU=0`，逐例指标仍写入 `records/` 和 `cases.csv`。
 
-| `--accuracy-case-set` | Small 用例数 | 覆盖 |
-| --- | ---: | --- |
-| `document` | 612 | D128，Qwen3-30B TP1/2/4 |
-| `document_small_d256` | 204 | D256，Qwen3.6-35B TP2 |
-| `qwen3_8b` / `qwen3_8b_page256` | 20 / 16 | D128，page=128/256，物理页池分别为 65536/32768 页 |
-| `bench16k` | 12 | D256，page=128 |
-| `all` | 864 | 上述全部集合 |
+| `--accuracy-case-set` | Small 用例数 | Full 用例数 | 覆盖 |
+| --- | ---: | ---: | --- |
+| `document` | 612 | 1,620 | D128，Qwen3-30B TP1/2/4 |
+| `document_small_d256` | 204 | 204 | D256，Qwen3.6-35B TP2 |
+| `qwen3_8b` / `qwen3_8b_page256` | 20 / 16 | 20 / 16 | D128，page=128/256，物理页池分别为 65536/32768 页 |
+| `bench16k` | 12 | 12 | D256，page=128 |
+| `all` | 864 | 1,872 | 上述全部集合 |
 
 `--inputs random` 生成独立 FP4 payload 与 scale，`bank` 使用模板页。用 `--kv-layout` 切换 `PA_BNBD`、`PA_BBND`、`PA_NZ`，用 `--scale-dtype` 切换 `bf16` 与 `e8m0`。`--kind` 可筛选 `prefill`、`decode` 或 `mixed`。`run_validation.sh smoke "$RESULT_ROOT/smoke"` 运行 12 个专项烟测，可加 `--cpu-only` 自检 CPU 参考。
 
